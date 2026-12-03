@@ -472,7 +472,7 @@ function renderTimeline(){
     const d = new Date(r.created_at);
     const t = TYPE_MAP[r.type] || { label: r.type, icon: "" };
     push(d.getHours(), { kind: "chip", id: r.id, startMin: d.getMinutes(),
-      text: t.icon + " " + t.label + (r.ml != null ? " " + r.ml : "") });
+      text: timeHM(d) + " " + t.icon + " " + t.label + (r.ml != null ? " " + r.ml : "") });
   }
   const dayStart = new Date(); dayStart.setHours(0,0,0,0);
   const dayEnd = new Date(dayStart.getTime() + 86400000);
@@ -496,8 +496,8 @@ function renderTimeline(){
     let maxLane = -1;
     for (const it of items){
       it.left = it.startMin / 60 * 100;
-      it.width = it.kind === "bar" ? Math.max(10, it.durMin / 60 * 100) : 24;
-      if (it.kind === "chip" && it.left > 72) it.left = 72;
+      it.width = it.kind === "bar" ? Math.max(10, it.durMin / 60 * 100) : 38;
+      if (it.kind === "chip" && it.left > 58) it.left = 58;
       let lane = laneEnd.findIndex(end => it.left >= end);
       if (lane === -1) lane = laneEnd.length - 1;
       it.lane = lane;
