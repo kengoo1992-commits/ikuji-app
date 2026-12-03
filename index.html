@@ -136,7 +136,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
     font-size:13px; font-weight:700; padding:4px 8px; border-radius:999px; border:1px solid var(--line);
     background:var(--panel2); color:var(--text); white-space:nowrap; }
   .tl-bar{ position:absolute; height:20px; border-radius:10px; background:#46598a; opacity:.9;
-    font-size:11px; display:flex; align-items:center; padding-left:6px; overflow:hidden; white-space:nowrap; }
+    font-size:11px; font-weight:700; color:#eef1f8; display:flex; align-items:center; padding-left:6px; overflow:hidden; white-space:nowrap; }
   .tl-bar.live{ background:#5b74ad; }
 </style>
 </head>
@@ -480,14 +480,22 @@ function renderTimeline(){
     const s = new Date(Math.max(iv.start.getTime(), dayStart.getTime()));
     const e = new Date(Math.min(iv.end.getTime(), dayEnd.getTime()));
     if (e <= s) continue;
+    const totalMin = Math.floor((e - s) / 60000);
+    const th = Math.floor(totalMin / 60), tm = totalMin % 60;
+    const durText = th > 0 ? (th + "時間" + (tm > 0 ? tm + "分" : "")) : (tm + "分");
+    const segs = [];
     let cur = new Date(s);
     while (cur < e){
       const hourEnd = new Date(cur); hourEnd.setMinutes(60, 0, 0);
       const segEnd = new Date(Math.min(e.getTime(), hourEnd.getTime()));
-      push(cur.getHours(), { kind: "bar", startMin: cur.getMinutes(),
-        durMin: (segEnd - cur) / 60000, live: iv.open });
+      segs.push({ hour: cur.getHours(), item: { kind: "bar", startMin: cur.getMinutes(),
+        durMin: (segEnd - cur) / 60000, live: iv.open, label: "🌙" } });
       cur = segEnd;
     }
+    let widest = segs[0];
+    for (const sg of segs) if (sg.item.durMin > widest.item.durMin) widest = sg;
+    widest.item.label = "🌙 " + durText;
+    for (const sg of segs) push(sg.hour, sg.item);
   }
   let html = "";
   for (let h = 0; h < 24; h++){
@@ -510,7 +518,7 @@ function renderTimeline(){
     for (const it of items){
       const top = 6 + it.lane * 26;
       if (it.kind === "bar"){
-        html += '<div class="tl-bar' + (it.live ? " live" : "") + '" style="left:' + it.left + '%;width:' + it.width + '%;top:' + top + 'px">🌙</div>';
+        html += '<div class="tl-bar' + (it.live ? " live" : "") + '" style="left:' + it.left + '%;width:' + it.width + '%;top:' + top + 'px">' + it.label + '</div>';
       } else {
         html += '<button type="button" class="tl-chip" data-del="' + it.id + '" style="left:' + it.left + '%;top:' + top + 'px">' + it.text + '</button>';
       }
