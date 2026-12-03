@@ -114,6 +114,30 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
   .lp-actions .cancel{ flex:1; font-size:15px; padding:13px 0; border-radius:10px; border:1px solid var(--line);
     background:transparent; color:var(--sub); }
   .empty{ color:var(--sub); text-align:center; padding:28px 0 8px; font-size:15px; }
+
+  /* ---------- 今日の合計 ---------- */
+  #summary{ display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:8px; margin-top:12px; }
+  .sum-card{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:12px 8px 10px; text-align:center; }
+  .sum-card .s-icon{ font-size:20px; display:block; }
+  .sum-card .s-num{ font-size:22px; font-weight:800; display:block; margin-top:2px; }
+  .sum-card .s-num .unit{ font-size:13px; font-weight:700; color:var(--sub); }
+  .sum-card .s-sub{ font-size:12px; color:var(--sub); display:block; margin-top:1px; min-height:15px; }
+  .sum-card .s-label{ font-size:12px; color:var(--sub); display:block; margin-top:2px; }
+
+  /* ---------- 今日のタイムライン ---------- */
+  #tl-title{ font-size:16px; font-weight:700; margin:24px 2px 8px; }
+  #timeline{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:8px 10px 10px; }
+  .tl-row{ display:flex; align-items:stretch; border-bottom:1px solid #22252b; }
+  .tl-row:last-child{ border-bottom:none; }
+  .tl-hour{ width:24px; flex:none; font-size:13px; color:var(--sub); padding-top:8px; text-align:right; padding-right:8px; }
+  .tl-row.now .tl-hour{ color:var(--accent); font-weight:800; }
+  .tl-track{ position:relative; flex:1; }
+  .tl-chip{ position:absolute; display:inline-flex; align-items:center; gap:3px;
+    font-size:13px; font-weight:700; padding:4px 8px; border-radius:999px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); white-space:nowrap; }
+  .tl-bar{ position:absolute; height:20px; border-radius:10px; background:#46598a; opacity:.9;
+    font-size:11px; display:flex; align-items:center; padding-left:6px; overflow:hidden; white-space:nowrap; }
+  .tl-bar.live{ background:#5b74ad; }
 </style>
 </head>
 <body>
@@ -150,7 +174,9 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
   </header>
   <div id="status"></div>
 
-  <div class="btn-grid" id="btn-grid"></div>
+  <div id="summary"></div>
+
+  <div class="btn-grid" id="btn-grid" style="margin-top:12px"></div>
 
   <!-- みるく量パネル -->
   <div id="milk-panel">
@@ -188,6 +214,9 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
       <button id="later-cancel" class="cancel" type="button">やめる</button>
     </div>
   </div>
+
+  <div id="tl-title">今日のタイムライン</div>
+  <div id="timeline"></div>
 
   <div id="list"></div>
 </section>
@@ -353,8 +382,10 @@ function renderList(){
     g.counts[row.type] = (g.counts[row.type] || 0) + 1;
   }
   const wd = ["日","月","火","水","木","金","土"];
+  const todayK = dateKey(new Date());
   let html = "";
   for (const g of days.values()){
+    if (dateKey(g.date) === todayK) continue; // 今日はタイムラインで表示
     const d = g.date;
     const counts = TYPES.filter(t => g.counts[t.key])
       .map(t => t.label + " " + g.counts[t.key]).join(" ・ ");
@@ -383,8 +414,127 @@ function renderList(){
   });
 }
 
+/* ---------- 今日の合計とタイムライン ---------- */
+function todayRows(){
+  const k = dateKey(new Date());
+  return logs.filter(r => dateKey(new Date(r.created_at)) === k);
+}
+function sleepIntervals(){
+  const asc = [...logs].sort((a,b) => new Date(a.created_at) - new Date(b.created_at));
+  const out = [];
+  let open = null;
+  for (const r of asc){
+    if (r.type === "sleep"){
+      if (open) out.push({ start: open, end: new Date(r.created_at), open: false });
+      open = new Date(r.created_at);
+    } else if (r.type === "wake" && open){
+      out.push({ start: open, end: new Date(r.created_at), open: false });
+      open = null;
+    }
+  }
+  if (open) out.push({ start: open, end: new Date(), open: true });
+  return out;
+}
+function renderSummary(){
+  const rows = todayRows();
+  const cnt = t => rows.filter(r => r.type === t).length;
+  const milkMl = rows.filter(r => r.type === "milk").reduce((s,r) => s + (r.ml || 0), 0);
+  const dayStart = new Date(); dayStart.setHours(0,0,0,0);
+  const now = Date.now();
+  let sleepMin = 0, sleeping = false;
+  for (const iv of sleepIntervals()){
+    const s = Math.max(iv.start.getTime(), dayStart.getTime());
+    const e = Math.min(iv.end.getTime(), now);
+    if (e > s) sleepMin += (e - s) / 60000;
+    if (iv.open) sleeping = true;
+  }
+  sleepMin = Math.floor(sleepMin);
+  const sh = Math.floor(sleepMin / 60), sm = sleepMin % 60;
+  const card = (icon, num, unit, sub, label) =>
+    '<div class="sum-card"><span class="s-icon">' + icon + '</span>'
+    + '<span class="s-num">' + num + '<span class="unit">' + unit + '</span></span>'
+    + '<span class="s-sub">' + sub + '</span>'
+    + '<span class="s-label">' + label + '</span></div>';
+  $("summary").innerHTML =
+      card("🍼", cnt("milk"), "回", milkMl + "ml", "みるく")
+    + card("🤱", cnt("breast"), "回", "", "授乳")
+    + card("💩", cnt("poop"), "", "", "うんち")
+    + card("👶", cnt("diaper"), "", "", "おむつ")
+    + card("😴", sh, "時間", sleeping ? "睡眠中" : (sm + "分"), "睡眠");
+}
+function renderTimeline(){
+  const wrap = $("timeline");
+  const now = new Date();
+  const byHour = new Map();
+  const push = (h, item) => { if (!byHour.has(h)) byHour.set(h, []); byHour.get(h).push(item); };
+  for (const r of todayRows()){
+    if (r.type === "sleep") continue;
+    const d = new Date(r.created_at);
+    const t = TYPE_MAP[r.type] || { label: r.type, icon: "" };
+    push(d.getHours(), { kind: "chip", id: r.id, startMin: d.getMinutes(),
+      text: t.icon + " " + t.label + (r.ml != null ? " " + r.ml : "") });
+  }
+  const dayStart = new Date(); dayStart.setHours(0,0,0,0);
+  const dayEnd = new Date(dayStart.getTime() + 86400000);
+  for (const iv of sleepIntervals()){
+    const s = new Date(Math.max(iv.start.getTime(), dayStart.getTime()));
+    const e = new Date(Math.min(iv.end.getTime(), dayEnd.getTime()));
+    if (e <= s) continue;
+    let cur = new Date(s);
+    while (cur < e){
+      const hourEnd = new Date(cur); hourEnd.setMinutes(60, 0, 0);
+      const segEnd = new Date(Math.min(e.getTime(), hourEnd.getTime()));
+      push(cur.getHours(), { kind: "bar", startMin: cur.getMinutes(),
+        durMin: (segEnd - cur) / 60000, live: iv.open });
+      cur = segEnd;
+    }
+  }
+  let html = "";
+  for (let h = 0; h < 24; h++){
+    const items = (byHour.get(h) || []).sort((a,b) => a.startMin - b.startMin);
+    const laneEnd = [-1, -1, -1];
+    let maxLane = -1;
+    for (const it of items){
+      it.left = it.startMin / 60 * 100;
+      it.width = it.kind === "bar" ? Math.max(10, it.durMin / 60 * 100) : 24;
+      if (it.kind === "chip" && it.left > 72) it.left = 72;
+      let lane = laneEnd.findIndex(end => it.left >= end);
+      if (lane === -1) lane = laneEnd.length - 1;
+      it.lane = lane;
+      laneEnd[lane] = it.left + it.width;
+      if (lane > maxLane) maxLane = lane;
+    }
+    const height = 14 + (maxLane + 1) * 26;
+    html += '<div class="tl-row' + (h === now.getHours() ? " now" : "") + '" style="min-height:' + height + 'px">'
+      + '<div class="tl-hour">' + h + '</div><div class="tl-track">';
+    for (const it of items){
+      const top = 6 + it.lane * 26;
+      if (it.kind === "bar"){
+        html += '<div class="tl-bar' + (it.live ? " live" : "") + '" style="left:' + it.left + '%;width:' + it.width + '%;top:' + top + 'px">🌙</div>';
+      } else {
+        html += '<button type="button" class="tl-chip" data-del="' + it.id + '" style="left:' + it.left + '%;top:' + top + 'px">' + it.text + '</button>';
+      }
+    }
+    html += "</div></div>";
+  }
+  wrap.innerHTML = html;
+  wrap.querySelectorAll("[data-del]").forEach(b => {
+    b.addEventListener("click", async () => {
+      if (!confirm("この記録を削除しますか？")) return;
+      try {
+        await deleteLog(b.dataset.del);
+        setStatus("削除しました");
+      } catch(e){
+        setStatus("削除できませんでした。通信を確認してもう一度押してください。", true);
+      }
+    });
+  });
+}
+
 function render(){
   renderLastLabels();
+  renderSummary();
+  renderTimeline();
   renderList();
 }
 
@@ -445,7 +595,11 @@ document.addEventListener("visibilitychange", () => {
 });
 // 経過時間の表示だけを30秒ごとに進める
 setInterval(() => {
-  if ($("main-screen").classList.contains("active")) renderLastLabels();
+  if ($("main-screen").classList.contains("active")){
+    renderLastLabels();
+    renderSummary();
+    renderTimeline();
+  }
 }, 30000);
 
 
