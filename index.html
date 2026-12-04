@@ -91,6 +91,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
   .row .what .ml{ color:var(--sub); font-size:14px; margin-left:6px; }
   .row .del{ flex:none; background:none; border:1px solid var(--line); color:var(--sub);
     width:34px; height:34px; border-radius:50%; font-size:15px; line-height:1; }
+  .row[data-edit]{ cursor:pointer; }
 
   /* ---------- あとから追加 ---------- */
   #later-open{ width:100%; margin-top:10px; font-size:16px; font-weight:700; padding:14px;
@@ -100,6 +101,12 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
     padding:16px; margin-top:10px; }
   #later-panel.open{ display:block; }
   #later-panel .lp-title{ font-size:17px; font-weight:700; margin-bottom:10px; }
+  #edit-panel{ display:none; background:var(--panel); border:1px solid var(--accent); border-radius:18px;
+    padding:16px; margin-top:10px; }
+  #edit-panel.open{ display:block; }
+  #edit-panel .lp-title{ font-size:17px; font-weight:700; margin-bottom:10px; }
+  .lp-actions .del2{ flex:1; font-size:15px; font-weight:700; padding:13px 0; border-radius:10px;
+    border:1px solid #7a3b3b; background:transparent; color:#e88; }
   .type-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; }
   .type-chip{ font-size:15px; font-weight:700; padding:11px 0; border-radius:12px; border:1px solid var(--line);
     background:var(--panel2); color:var(--sub); }
@@ -108,6 +115,10 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
     background:var(--panel2); color:var(--text); color-scheme:dark; }
   #later-ml{ display:none; margin-top:12px; }
   #later-ml.open{ display:block; }
+  #edit-time{ width:100%; font-size:17px; padding:12px; border-radius:10px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); color-scheme:dark; }
+  #edit-ml{ display:none; margin-top:12px; }
+  #edit-ml.open{ display:block; }
   .lp-actions{ display:flex; gap:8px; margin-top:14px; }
   .lp-actions .save{ flex:2; font-size:17px; font-weight:700; padding:13px 0; border:none; border-radius:10px;
     background:var(--accent); color:#10151c; }
@@ -218,6 +229,27 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
     </div>
   </div>
 
+  <!-- 記録の修正パネル -->
+  <div id="edit-panel">
+    <div class="lp-title">✏️ 記録を修正</div>
+    <div class="type-grid" id="edit-types"></div>
+    <input id="edit-time" type="datetime-local">
+    <div id="edit-ml">
+      <div class="ml-grid" id="edit-ml-grid"></div>
+      <div class="ml-custom">
+        <input id="edit-ml-input" type="number" inputmode="numeric" placeholder="数字を入力（ml）" min="0" max="2000">
+      </div>
+      <div class="mp-sub">
+        <button id="edit-ml-none" type="button">量なしにする</button>
+      </div>
+    </div>
+    <div class="lp-actions">
+      <button id="edit-save" class="save" type="button">保存する</button>
+      <button id="edit-delete" class="del2" type="button">削除</button>
+      <button id="edit-cancel" class="cancel" type="button">やめる</button>
+    </div>
+  </div>
+
   <div id="tl-title">今日のタイムライン</div>
   <div id="timeline"></div>
 
@@ -298,6 +330,16 @@ async function deleteLog(id){
   const q = "logs?id=eq." + encodeURIComponent(id)
     + "&family_code=eq." + encodeURIComponent(familyCode);
   await api(q, { method: "DELETE" });
+  await fetchLogs();
+}
+async function updateLog(id, type, ml, iso){
+  const q = "logs?id=eq." + encodeURIComponent(id)
+    + "&family_code=eq." + encodeURIComponent(familyCode);
+  await api(q, {
+    method: "PATCH",
+    headers: { "Prefer": "return=representation" },
+    body: JSON.stringify({ type: type, ml: ml, created_at: iso })
+  });
   await fetchLogs();
 }
 
@@ -397,7 +439,7 @@ function renderList(){
       + '<span class="counts">' + counts + "</span></div>";
     for (const row of g.rows){
       const t = TYPE_MAP[row.type] || { label: row.type, icon: "" };
-      html += '<div class="row"><span class="time">' + timeHM(new Date(row.created_at)) + "</span>"
+      html += '<div class="row" data-edit="' + row.id + '"><span class="time">' + timeHM(new Date(row.created_at)) + "</span>"
         + '<span class="what">' + t.icon + " " + t.label
         + (row.ml != null ? '<span class="ml">' + row.ml + "ml</span>" : "")
         + '</span><button type="button" class="del" data-del="' + row.id + '" aria-label="削除">×</button></div>';
@@ -406,7 +448,8 @@ function renderList(){
   }
   wrap.innerHTML = html;
   wrap.querySelectorAll("[data-del]").forEach(b => {
-    b.addEventListener("click", async () => {
+    b.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
       try {
         await deleteLog(b.dataset.del);
         setStatus("削除しました");
@@ -414,6 +457,9 @@ function renderList(){
         setStatus("削除できませんでした。通信を確認してもう一度押してください。", true);
       }
     });
+  });
+  wrap.querySelectorAll("[data-edit]").forEach(r => {
+    r.addEventListener("click", () => openEditor(r.dataset.edit));
   });
 }
 
@@ -530,16 +576,7 @@ function renderTimeline(){
   }
   wrap.innerHTML = html;
   wrap.querySelectorAll("[data-del]").forEach(b => {
-    b.addEventListener("click", async () => {
-      const msg = b.dataset.sleep ? "この睡眠（ねる）の記録を削除しますか？" : "この記録を削除しますか？";
-      if (!confirm(msg)) return;
-      try {
-        await deleteLog(b.dataset.del);
-        setStatus("削除しました");
-      } catch(e){
-        setStatus("削除できませんでした。通信を確認してもう一度押してください。", true);
-      }
-    });
+    b.addEventListener("click", () => openEditor(b.dataset.del));
   });
 }
 
@@ -698,6 +735,99 @@ $("later-save").addEventListener("click", async () => {
   }
 });
 
+/* ---------- 記録の修正 ---------- */
+let editId = null;
+let editType = null;
+let editMl = undefined; // undefined=未選択, null=量なし, 数値=ml
+function buildEditPanel(){
+  const grid = $("edit-types");
+  grid.innerHTML = "";
+  for (const t of TYPES){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "type-chip";
+    b.dataset.type = t.key;
+    b.textContent = t.icon + " " + t.label;
+    b.addEventListener("click", () => selectEditType(t.key));
+    grid.appendChild(b);
+  }
+  const mlGrid = $("edit-ml-grid");
+  mlGrid.innerHTML = "";
+  for (const ml of ML_PRESETS){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ml-btn";
+    b.textContent = ml + "ml";
+    b.addEventListener("click", () => { editMl = ml; $("edit-ml-input").value = ""; markEditMl(); });
+    mlGrid.appendChild(b);
+  }
+}
+function markEditMl(){
+  document.querySelectorAll("#edit-ml-grid .ml-btn").forEach(b => {
+    b.style.borderColor = (editMl === parseInt(b.textContent, 10)) ? "var(--accent)" : "";
+    b.style.color = (editMl === parseInt(b.textContent, 10)) ? "var(--accent)" : "";
+  });
+}
+function selectEditType(key){
+  editType = key;
+  document.querySelectorAll("#edit-types .type-chip").forEach(b => {
+    b.classList.toggle("sel", b.dataset.type === key);
+  });
+  $("edit-ml").classList.toggle("open", key === "milk");
+}
+function openEditor(id){
+  const row = logs.find(r => String(r.id) === String(id));
+  if (!row) { setStatus("記録が見つかりませんでした。", true); return; }
+  closeMilkPanel();
+  closeLaterPanel();
+  editId = row.id;
+  editMl = (row.ml == null ? null : row.ml);
+  $("edit-ml-input").value = (typeof row.ml === "number" && !ML_PRESETS.includes(row.ml)) ? row.ml : "";
+  selectEditType(row.type);
+  markEditMl();
+  $("edit-time").value = localInputValue(new Date(row.created_at));
+  $("edit-panel").classList.add("open");
+  $("edit-panel").scrollIntoView({ behavior:"smooth", block:"nearest" });
+}
+function closeEditor(){ $("edit-panel").classList.remove("open"); editId = null; }
+$("edit-cancel").addEventListener("click", closeEditor);
+$("edit-ml-none").addEventListener("click", () => { editMl = null; $("edit-ml-input").value = ""; markEditMl(); setStatus("ミルクの量は「なし」で保存します"); });
+$("edit-save").addEventListener("click", async () => {
+  if (editId == null) return;
+  if (!editType){ setStatus("種類を選んでください。", true); return; }
+  const v = $("edit-time").value;
+  if (!v){ setStatus("時間を入れてください。", true); return; }
+  const when = new Date(v);
+  if (isNaN(when.getTime())){ setStatus("時間の形式が正しくありません。", true); return; }
+  if (when.getTime() > Date.now() + 60000){ setStatus("未来の時間は選べません。", true); return; }
+  let ml = null;
+  if (editType === "milk"){
+    const custom = parseInt($("edit-ml-input").value, 10);
+    if (Number.isFinite(custom)) ml = custom;
+    else if (typeof editMl === "number") ml = editMl;
+    else ml = null;
+  }
+  try {
+    await updateLog(editId, editType, ml, when.toISOString());
+    closeEditor();
+    const t = TYPE_MAP[editType];
+    setStatus("修正しました（" + (when.getMonth()+1) + "/" + when.getDate() + " " + timeHM(when) + " " + t.label + "）");
+  } catch(e){
+    setStatus("修正できませんでした。通信を確認してもう一度押してください。", true);
+  }
+});
+$("edit-delete").addEventListener("click", async () => {
+  if (editId == null) return;
+  if (!confirm("この記録を削除しますか？")) return;
+  try {
+    await deleteLog(editId);
+    closeEditor();
+    setStatus("削除しました");
+  } catch(e){
+    setStatus("削除できませんでした。通信を確認してもう一度押してください。", true);
+  }
+});
+
 /* ---------- 起動 ---------- */
 function startMain(){
   $("code-view").textContent = familyCode;
@@ -706,6 +836,7 @@ function startMain(){
 }
 buildButtons();
 buildLaterPanel();
+buildEditPanel();
 if (!configured){
   show("setup-screen");
 } else if (!familyCode){
