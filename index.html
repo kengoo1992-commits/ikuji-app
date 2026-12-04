@@ -126,7 +126,8 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
 
   /* ---------- 今日のタイムライン ---------- */
   #tl-title{ font-size:16px; font-weight:700; margin:24px 2px 8px; }
-  #timeline{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:8px 10px 10px; }
+  #timeline{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:8px 10px 10px;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
   .tl-row{ display:flex; align-items:stretch; border-bottom:1px solid #22252b; }
   .tl-row:last-child{ border-bottom:none; }
   .tl-hour{ width:24px; flex:none; font-size:13px; color:var(--sub); padding-top:8px; text-align:right; padding-right:8px; }
@@ -134,9 +135,11 @@ const SUPABASE_ANON_KEY = "sb_publishable_r1gNTtHOq8-puF_n5JOLKg_YSJ14o_K";
   .tl-track{ position:relative; flex:1; }
   .tl-chip{ position:absolute; display:inline-flex; align-items:center; gap:3px;
     font-size:13px; font-weight:700; padding:4px 8px; border-radius:999px; border:1px solid var(--line);
-    background:var(--panel2); color:var(--text); white-space:nowrap; }
+    background:var(--panel2); color:var(--text); white-space:nowrap; cursor:pointer;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   .tl-bar{ position:absolute; height:20px; border-radius:10px; background:#46598a; opacity:.9;
-    font-size:11px; font-weight:700; color:#eef1f8; display:flex; align-items:center; padding-left:6px; overflow:hidden; white-space:nowrap; }
+    font-size:11px; font-weight:700; color:#eef1f8; display:flex; align-items:center; padding-left:6px; overflow:hidden; white-space:nowrap;
+    border:none; font-family:inherit; text-align:left; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   .tl-bar.live{ background:#5b74ad; }
 </style>
 </head>
@@ -422,17 +425,17 @@ function todayRows(){
 function sleepIntervals(){
   const asc = [...logs].sort((a,b) => new Date(a.created_at) - new Date(b.created_at));
   const out = [];
-  let open = null;
+  let open = null, openId = null;
   for (const r of asc){
     if (r.type === "sleep"){
-      if (open) out.push({ start: open, end: new Date(r.created_at), open: false });
-      open = new Date(r.created_at);
+      if (open) out.push({ start: open, end: new Date(r.created_at), open: false, id: openId });
+      open = new Date(r.created_at); openId = r.id;
     } else if (r.type === "wake" && open){
-      out.push({ start: open, end: new Date(r.created_at), open: false });
-      open = null;
+      out.push({ start: open, end: new Date(r.created_at), open: false, id: openId });
+      open = null; openId = null;
     }
   }
-  if (open) out.push({ start: open, end: new Date(), open: true });
+  if (open) out.push({ start: open, end: new Date(), open: true, id: openId });
   return out;
 }
 function renderSummary(){
@@ -488,7 +491,7 @@ function renderTimeline(){
     while (cur < e){
       const hourEnd = new Date(cur); hourEnd.setMinutes(60, 0, 0);
       const segEnd = new Date(Math.min(e.getTime(), hourEnd.getTime()));
-      segs.push({ hour: cur.getHours(), item: { kind: "bar", startMin: cur.getMinutes(),
+      segs.push({ hour: cur.getHours(), item: { kind: "bar", id: iv.id, startMin: cur.getMinutes(),
         durMin: (segEnd - cur) / 60000, live: iv.open, label: "🌙" } });
       cur = segEnd;
     }
@@ -500,14 +503,14 @@ function renderTimeline(){
   let html = "";
   for (let h = 0; h < 24; h++){
     const items = (byHour.get(h) || []).sort((a,b) => a.startMin - b.startMin);
-    const laneEnd = [-1, -1, -1];
+    const laneEnd = [];
     let maxLane = -1;
     for (const it of items){
       it.left = it.startMin / 60 * 100;
-      it.width = it.kind === "bar" ? Math.max(10, it.durMin / 60 * 100) : 38;
-      if (it.kind === "chip" && it.left > 58) it.left = 58;
+      it.width = it.kind === "bar" ? Math.max(10, it.durMin / 60 * 100) : 46;
+      if (it.kind === "chip" && it.left > 54) it.left = 54;
       let lane = laneEnd.findIndex(end => it.left >= end);
-      if (lane === -1) lane = laneEnd.length - 1;
+      if (lane === -1){ lane = laneEnd.length; laneEnd.push(-1); }
       it.lane = lane;
       laneEnd[lane] = it.left + it.width;
       if (lane > maxLane) maxLane = lane;
@@ -518,7 +521,7 @@ function renderTimeline(){
     for (const it of items){
       const top = 6 + it.lane * 26;
       if (it.kind === "bar"){
-        html += '<div class="tl-bar' + (it.live ? " live" : "") + '" style="left:' + it.left + '%;width:' + it.width + '%;top:' + top + 'px">' + it.label + '</div>';
+        html += '<button type="button" class="tl-bar' + (it.live ? " live" : "") + '" data-del="' + it.id + '" data-sleep="1" style="left:' + it.left + '%;width:' + it.width + '%;top:' + top + 'px">' + it.label + '</button>';
       } else {
         html += '<button type="button" class="tl-chip" data-del="' + it.id + '" style="left:' + it.left + '%;top:' + top + 'px">' + it.text + '</button>';
       }
@@ -528,7 +531,8 @@ function renderTimeline(){
   wrap.innerHTML = html;
   wrap.querySelectorAll("[data-del]").forEach(b => {
     b.addEventListener("click", async () => {
-      if (!confirm("この記録を削除しますか？")) return;
+      const msg = b.dataset.sleep ? "この睡眠（ねる）の記録を削除しますか？" : "この記録を削除しますか？";
+      if (!confirm(msg)) return;
       try {
         await deleteLog(b.dataset.del);
         setStatus("削除しました");
